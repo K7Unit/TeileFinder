@@ -1,13 +1,12 @@
-import type { Diagnosis, Vehicle } from "../types/diagnosis";
+import type { SearchResult } from "../types/search";
 
-const KEY = "teilefinder.history.v1";
+const KEY = "teilefinder.history.v2";
 const MAX_ENTRIES = 10;
 
 export interface HistoryEntry {
   id: string;
-  input: string;
-  vehicle?: Vehicle;
-  diagnosis: Diagnosis;
+  query: string;
+  results: SearchResult[];
   createdAt: number;
 }
 

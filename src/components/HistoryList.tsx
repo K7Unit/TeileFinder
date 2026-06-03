@@ -23,7 +23,7 @@ export default function HistoryList({ entries, onOpen, onClear }: Props) {
   if (entries.length === 0) {
     return (
       <p className="rounded-2xl border border-dashed border-zinc-300 px-4 py-8 text-center text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
-        Noch keine Diagnosen. Starte oben eine neue.
+        Noch keine Suchen. Gib oben einen Code oder ein Stichwort ein.
       </p>
     );
   }
@@ -44,27 +44,22 @@ export default function HistoryList({ entries, onOpen, onClear }: Props) {
       </div>
 
       <ul className="flex flex-col gap-2">
-        {entries.map((e) => {
-          const vehicle = [e.vehicle?.make, e.vehicle?.model]
-            .filter(Boolean)
-            .join(" ");
-          return (
-            <li key={e.id}>
-              <button
-                type="button"
-                onClick={() => onOpen(e)}
-                className="flex min-h-tap w-full flex-col gap-1 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-left active:scale-[0.99] dark:border-zinc-800 dark:bg-zinc-900"
-              >
-                <span className="line-clamp-1 text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                  {e.input}
-                </span>
-                <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                  {[vehicle, formatWhen(e.createdAt)].filter(Boolean).join(" · ")}
-                </span>
-              </button>
-            </li>
-          );
-        })}
+        {entries.map((e) => (
+          <li key={e.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(e)}
+              className="flex min-h-tap w-full flex-col gap-1 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-left active:scale-[0.99] dark:border-zinc-800 dark:bg-zinc-900"
+            >
+              <span className="line-clamp-1 text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                {e.query}
+              </span>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                {e.results.length} Treffer · {formatWhen(e.createdAt)}
+              </span>
+            </button>
+          </li>
+        ))}
       </ul>
     </div>
   );
