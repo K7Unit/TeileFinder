@@ -6,3 +6,7 @@ dist-server
 *.log
 .DS_Store
 .vite
+
+# Local workshop manual — the user's private document, never committed
+server/data/
+*.pdf
