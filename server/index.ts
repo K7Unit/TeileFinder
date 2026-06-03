@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import fs from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { SYSTEM_PROMPT, buildUserMessage } from "./prompt.js";
+import { loadManualIndex, searchManual } from "./manual.js";
+import type { ManualPage } from "./manual.js";
 import type {
   Diagnosis,
   DiagnoseRequest,
@@ -16,8 +18,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const MODEL = "claude-sonnet-4-6";
 const MAX_TOKENS = 8000;
-// Server-side web_search can pause the sampling loop; allow a few resumes.
-const MAX_CONTINUATIONS = 6;
+// How many manual pages to feed Claude as grounding context per request.
+const TOP_PAGES = 8;
 
 const apiKey = process.env.ANTHROPIC_API_KEY;
 if (!apiKey) {
@@ -32,35 +34,16 @@ const app = express();
 app.use(express.json({ limit: "1mb" }));
 
 /**
- * Calls Claude with the web_search tool enabled and returns the concatenated
- * text of the final assistant message. Handles the server-side `pause_turn`
- * loop that web_search can trigger.
+ * Calls Claude with the relevant manual pages as grounding context (no tools)
+ * and returns the concatenated text of the assistant message.
  */
-async function callClaude(input: string, vehicle?: DiagnoseRequest["vehicle"]): Promise<string> {
-  const messages: Anthropic.MessageParam[] = [
-    { role: "user", content: buildUserMessage(input, vehicle) },
-  ];
-
-  let response = await client.messages.create({
+async function callClaude(input: string, pages: ManualPage[]): Promise<string> {
+  const response = await client.messages.create({
     model: MODEL,
     max_tokens: MAX_TOKENS,
     system: SYSTEM_PROMPT,
-    tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }],
-    messages,
+    messages: [{ role: "user", content: buildUserMessage(input, pages) }],
   });
-
-  let continuations = 0;
-  while (response.stop_reason === "pause_turn" && continuations < MAX_CONTINUATIONS) {
-    continuations++;
-    messages.push({ role: "assistant", content: response.content });
-    response = await client.messages.create({
-      model: MODEL,
-      max_tokens: MAX_TOKENS,
-      system: SYSTEM_PROMPT,
-      tools: [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }],
-      messages,
-    });
-  }
 
   return response.content
     .filter((b): b is Anthropic.TextBlock => b.type === "text")
@@ -124,15 +107,15 @@ function validateDiagnosis(obj: unknown): Diagnosis {
         typeof p.priceRange === "string" && p.priceRange.trim().length > 0
           ? p.priceRange.trim()
           : null,
-      sourceUrl:
-        typeof p.sourceUrl === "string" && /^https?:\/\//i.test(p.sourceUrl)
-          ? p.sourceUrl
+      source:
+        typeof p.source === "string" && p.source.trim().length > 0
+          ? p.source.trim()
           : null,
     }))
     .filter((p) => p.name.length > 0)
     .map((p) =>
-      // A part number / price without a source must not be trusted.
-      p.sourceUrl ? p : { ...p, partNumber: null, priceRange: null },
+      // A part number / price without a manual citation must not be trusted.
+      p.source ? p : { ...p, partNumber: null, priceRange: null },
     );
 
   const installHints = (Array.isArray(o.installHints) ? o.installHints : [])
@@ -156,13 +139,30 @@ app.post("/api/diagnose", async (req, res) => {
       .status(500)
       .json({ error: "Server ist nicht konfiguriert (ANTHROPIC_API_KEY fehlt)." });
   }
+  if (!loadManualIndex()) {
+    return res.status(503).json({
+      error:
+        "Kein Handbuch indexiert. Bitte zuerst 'npm run index-manual -- <pfad/zum/handbuch.pdf>' ausführen.",
+    });
+  }
 
   const input = body.input.trim();
+  const pages = searchManual(input, TOP_PAGES);
+  if (pages.length === 0) {
+    return res.status(200).json({
+      interpretation:
+        "Im Handbuch wurde keine passende Stelle zu dieser Eingabe gefunden. Bitte Fehlercode prüfen oder Symptom anders formulieren.",
+      likelyCauses: [],
+      parts: [],
+      installHints: [],
+      warnings: [],
+    } satisfies Diagnosis);
+  }
 
   // Try once, then retry once on parse failure.
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const raw = await callClaude(input, body.vehicle);
+      const raw = await callClaude(input, pages);
       if (!raw) throw new Error("Leere Antwort vom Modell");
       const json = extractJson(raw);
       const parsed = JSON.parse(json);
@@ -182,7 +182,14 @@ app.post("/api/diagnose", async (req, res) => {
 });
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, model: MODEL, keyConfigured: Boolean(apiKey) });
+  const index = loadManualIndex();
+  res.json({
+    ok: true,
+    model: MODEL,
+    keyConfigured: Boolean(apiKey),
+    manualLoaded: Boolean(index),
+    manualPages: index?.length ?? 0,
+  });
 });
 
 // In production, serve the built frontend from dist/.
