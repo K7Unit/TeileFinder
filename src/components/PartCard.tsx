@@ -30,7 +30,7 @@ export default function PartCard({ part }: { part: Part }) {
               </span>
             ) : (
               <span className="text-amber-600 dark:text-amber-400">
-                Keine verlässliche Teilenummer gefunden
+                Keine Teilenummer im Handbuch
               </span>
             )}
           </dd>
@@ -46,18 +46,13 @@ export default function PartCard({ part }: { part: Part }) {
         </div>
       </dl>
 
-      {part.sourceUrl ? (
-        <a
-          href={part.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-3 inline-flex min-h-tap items-center gap-1 text-sm font-semibold text-wsk-accent-dark dark:text-wsk-accent"
-        >
-          Quelle ansehen →
-        </a>
+      {part.source ? (
+        <p className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-wsk-accent-dark dark:text-wsk-accent">
+          📖 {part.source}
+        </p>
       ) : (
         <p className="mt-3 text-xs text-zinc-400 dark:text-zinc-500">
-          Keine Quelle verfügbar
+          Keine Quelle im Handbuch
         </p>
       )}
     </div>

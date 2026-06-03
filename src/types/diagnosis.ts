@@ -10,13 +10,13 @@ export interface LikelyCause {
 
 export interface Part {
   name: string;
-  /** OEM/aftermarket part number, or null when no reliable source was found. */
+  /** OEM/aftermarket part number, or null when not found in the manual. */
   partNumber: string | null;
   oem: boolean;
-  /** e.g. "45–80 €", or null when no reliable price source was found. */
+  /** e.g. "45–80 €", or null when no price was found in the manual. */
   priceRange: string | null;
-  /** Source URL backing the part number / price. null when none. */
-  sourceUrl: string | null;
+  /** Citation backing the data, e.g. "Handbuch, Seite 123". null when none. */
+  source: string | null;
 }
 
 export interface Diagnosis {

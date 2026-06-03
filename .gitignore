@@ -6,3 +6,6 @@ dist-server
 *.log
 .DS_Store
 .vite
+
+# Indexed workshop manual (your private document — never committed)
+server/data/
