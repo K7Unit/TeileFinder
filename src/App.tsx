@@ -11,8 +11,8 @@ type Screen = "input" | "loading" | "result";
 
 const LOADING_STEPS = [
   "Fehler wird analysiert…",
-  "Suche Teile…",
-  "Vergleiche Preise…",
+  "Durchsuche Handbuch…",
+  "Lese passende Seiten…",
   "Fasse Ergebnisse zusammen…",
 ];
 
@@ -34,7 +34,7 @@ function LoadingScreen() {
           {LOADING_STEPS[step]}
         </p>
         <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Web-Suche kann ein paar Sekunden dauern.
+          Diagnose aus dem Werkstatthandbuch.
         </p>
       </div>
     </div>
