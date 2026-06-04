@@ -1,30 +1,31 @@
-# TeileFinder
+# TeileFinder — Offline-Handbuch-Suche
 
-Mobile-first iPhone-Web-App für Kfz-Mechaniker. Ein OBD-Fehlercode (z.B. `P0301`)
-oder eine Symptombeschreibung wird eingegeben; Claude interpretiert den Fehler,
-identifiziert betroffene Bauteile und sucht per **web_search** nach echten
-Teilenummern und Preisen — mit Quellenangabe.
+Mobile-first Web-App für Kfz-Mechaniker. Du gibst einen **OBD-Fehlercode**
+(z.B. `P0301`), eine **Teilenummer** oder ein **Stichwort** ein — die App zeigt
+dir sofort die **passenden Seiten aus deinem Werkstatthandbuch (PDF)**, mit
+Textauszug und Seitenzahl.
 
-> **Keine Halluzinationen:** Teilenummern und Preise stammen ausschließlich aus
-> echten Web-Quellen und sind immer mit einer `sourceUrl` belegt. Findet das
-> Modell keine verlässliche Quelle, wird ausdrücklich „Keine verlässliche
-> Teilenummer gefunden" angezeigt statt geraten.
+> **Komplett offline. Kein API-Key, keine KI, keine Internet-Verbindung nötig.**
+> Das Handbuch wird einmal lokal indexiert; danach läuft die Suche rein auf
+> deinem Rechner.
 
 ## Architektur
 
 - **Frontend:** React + TypeScript + Vite + Tailwind (dark mode, touch-optimiert, iOS safe-area)
-- **Backend:** Node + Express + Anthropic SDK — der API-Key bleibt server-seitig
-- **Modell:** `claude-sonnet-4-6` mit aktiviertem `web_search`-Tool
-- **Verlauf:** letzte 10 Diagnosen im `localStorage` (keine Datenbank)
+- **Backend:** Node + Express — reine Textsuche über den Seiten-Index, kein externer Dienst
+- **Suche:** exakter Code-/Teilenummer-Treffer + Stichwort-Häufigkeit, Treffer nach Relevanz sortiert
+- **Verlauf:** letzte 10 Suchen im `localStorage` (keine Datenbank)
 
 ```
+scripts/
+  index-manual.ts   PDF → server/data/manual-index.json (einmalig, offline)
 server/
-  index.ts     Express + Anthropic SDK + web_search, POST /api/diagnose
-  prompt.ts    System-Prompt + striktes JSON-Schema
+  index.ts          Express, POST /api/search
+  manual.ts         Index laden, Seiten ranken, Textauszug bauen
 src/
-  components/  DiagnoseInput, VehicleSelector, ResultView, PartCard, HistoryList
+  components/  SearchInput, PageResultCard, HistoryList
   utils/       api.ts, storage.ts, obd.ts
-  types/       diagnosis.ts
+  types/       search.ts
   App.tsx
 ```
 
@@ -34,16 +35,17 @@ src/
    ```bash
    npm install
    ```
-2. API-Key konfigurieren:
+2. **Handbuch indexieren** (einmalig, offline — kein Key, kostet nichts):
    ```bash
-   cp .env.example .env
-   # ANTHROPIC_API_KEY in .env eintragen
+   npm run index-manual -- "/pfad/zum/handbuch.pdf"
    ```
-3. Entwicklung starten (Backend + Frontend gleichzeitig):
+   Erzeugt `server/data/manual-index.json`. Die Datei und das PDF werden **nicht**
+   committet (gitignored). Voraussetzung: Text-PDF (Text markierbar; keine reinen Scans).
+3. App starten:
    ```bash
    npm run dev
    ```
-   - Frontend: http://localhost:5173 (Vite, proxyt `/api` → Backend)
+   - Frontend: http://localhost:5173
    - Backend: http://localhost:3001
 
 ## Produktion
@@ -55,32 +57,33 @@ npm start          # Express serviert dist/ und /api auf PORT (default 3001)
 
 ## API
 
-`POST /api/diagnose`
+`POST /api/search`
 
 ```jsonc
 // Request
-{ "input": "P0301", "vehicle": { "make": "VW", "model": "Golf", "year": "2014", "engine": "1.4 TSI" } }
+{ "input": "P0301" }
 
 // Response
 {
-  "interpretation": "…",
-  "likelyCauses": [{ "cause": "…", "probability": "hoch|mittel|niedrig" }],
-  "parts": [{ "name": "…", "partNumber": "…|null", "oem": true, "priceRange": "…|null", "sourceUrl": "…|null" }],
-  "installHints": ["…"],
-  "warnings": ["…"]
+  "query": "P0301",
+  "results": [
+    { "page": 42, "score": 51, "snippet": "…Fehlercode P0301 …", "text": "<ganze Seite>" }
+  ]
 }
 ```
 
-Bei ungültiger JSON-Antwort wird genau einmal erneut versucht, danach folgt eine
-saubere Fehlermeldung.
+Status: `400` (leere Eingabe), `503` (Handbuch noch nicht indexiert).
 
-## Test mit echtem Fehlercode
-
-Nach Eintragen des Keys lässt sich das Kernstück direkt prüfen:
+## Test
 
 ```bash
-npm run dev   # in einem Terminal
-curl -s http://localhost:3001/api/diagnose \
-  -H 'Content-Type: application/json' \
-  -d '{"input":"P0301","vehicle":{"make":"VW","model":"Golf","year":"2014","engine":"1.4 TSI"}}' | jq
+npm test    # Unit-Tests für das Ranking (server/manual.ts)
+
+# End-to-end ohne Key:
+npm run index-manual -- "/pfad/zum/handbuch.pdf"
+npm run dev
+curl -s http://localhost:3001/api/search \
+  -H 'Content-Type: application/json' -d '{"input":"P0301"}' | jq
 ```
+
+`curl -s http://localhost:3001/api/health` zeigt `manualLoaded` und `manualPages`.

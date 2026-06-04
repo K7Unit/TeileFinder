@@ -10,13 +10,15 @@
     "build": "tsc -b && vite build",
     "build:server": "tsc -p server/tsconfig.json",
     "start": "NODE_ENV=production tsx server/index.ts",
+    "index-manual": "tsx scripts/index-manual.ts",
     "typecheck": "tsc -b --noEmit && tsc -p server/tsconfig.json --noEmit",
+    "test": "tsx --test server/manual.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.69.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "pdfjs-dist": "^4.10.38",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

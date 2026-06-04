@@ -1,66 +1,47 @@
 import { useEffect, useRef, useState } from "react";
-import type { Diagnosis, Vehicle } from "./types/diagnosis";
-import { diagnose } from "./utils/api";
+import type { SearchResult } from "./types/search";
+import { searchManual } from "./utils/api";
 import { addHistory, clearHistory, loadHistory } from "./utils/storage";
 import type { HistoryEntry } from "./utils/storage";
-import DiagnoseInput from "./components/DiagnoseInput";
-import ResultView from "./components/ResultView";
+import SearchInput from "./components/SearchInput";
+import PageResultCard from "./components/PageResultCard";
 import HistoryList from "./components/HistoryList";
 
-type Screen = "input" | "loading" | "result";
-
-const LOADING_STEPS = [
-  "Fehler wird analysiert…",
-  "Suche Teile…",
-  "Vergleiche Preise…",
-  "Fasse Ergebnisse zusammen…",
-];
+type Screen = "input" | "loading" | "results";
 
 function LoadingScreen() {
-  const [step, setStep] = useState(0);
-  useEffect(() => {
-    const id = setInterval(
-      () => setStep((s) => Math.min(s + 1, LOADING_STEPS.length - 1)),
-      2500,
-    );
-    return () => clearInterval(id);
-  }, []);
-
   return (
     <div className="flex flex-col items-center gap-6 py-20">
       <div className="h-12 w-12 animate-spin rounded-full border-4 border-zinc-300 border-t-wsk-accent dark:border-zinc-700 dark:border-t-wsk-accent" />
-      <div className="flex flex-col items-center gap-1">
-        <p className="text-base font-semibold text-zinc-800 dark:text-zinc-200">
-          {LOADING_STEPS[step]}
-        </p>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400">
-          Web-Suche kann ein paar Sekunden dauern.
-        </p>
-      </div>
+      <p className="text-base font-semibold text-zinc-800 dark:text-zinc-200">
+        Durchsuche Handbuch…
+      </p>
     </div>
   );
 }
 
 export default function App() {
   const [screen, setScreen] = useState<Screen>("input");
-  const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const lastQuery = useRef<{ input: string; vehicle: Vehicle } | null>(null);
+  const lastInput = useRef<string | null>(null);
 
   useEffect(() => {
     setHistory(loadHistory());
   }, []);
 
-  const runDiagnose = async (input: string, vehicle: Vehicle) => {
-    lastQuery.current = { input, vehicle };
+  const runSearch = async (input: string) => {
+    lastInput.current = input;
     setError(null);
     setScreen("loading");
     try {
-      const result = await diagnose({ input, vehicle });
-      setDiagnosis(result);
-      setHistory(addHistory({ input, vehicle, diagnosis: result }));
-      setScreen("result");
+      const res = await searchManual({ input });
+      setQuery(res.query);
+      setResults(res.results);
+      setHistory(addHistory({ query: res.query, results: res.results }));
+      setScreen("results");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unbekannter Fehler.");
       setScreen("input");
@@ -68,10 +49,11 @@ export default function App() {
   };
 
   const openHistory = (entry: HistoryEntry) => {
-    setDiagnosis(entry.diagnosis);
-    lastQuery.current = { input: entry.input, vehicle: entry.vehicle ?? {} };
+    lastInput.current = entry.query;
+    setQuery(entry.query);
+    setResults(entry.results);
     setError(null);
-    setScreen("result");
+    setScreen("results");
   };
 
   const reset = () => {
@@ -83,17 +65,13 @@ export default function App() {
     <div className="mx-auto flex min-h-full max-w-xl flex-col">
       <header className="safe-top sticky top-0 z-10 border-b border-zinc-200/60 bg-zinc-100/80 backdrop-blur dark:border-zinc-800/60 dark:bg-zinc-950/80">
         <div className="flex items-center justify-between px-4 py-3">
-          <button
-            type="button"
-            onClick={reset}
-            className="flex items-center gap-2"
-          >
+          <button type="button" onClick={reset} className="flex items-center gap-2">
             <span className="text-xl">🔧</span>
             <span className="text-lg font-extrabold tracking-tight text-zinc-900 dark:text-zinc-100">
               TeileFinder
             </span>
           </button>
-          {screen === "result" && (
+          {screen === "results" && (
             <button
               type="button"
               onClick={reset}
@@ -111,15 +89,10 @@ export default function App() {
             {error && (
               <div className="rounded-2xl border border-red-400/40 bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">
                 {error}
-                {lastQuery.current && (
+                {lastInput.current && (
                   <button
                     type="button"
-                    onClick={() =>
-                      runDiagnose(
-                        lastQuery.current!.input,
-                        lastQuery.current!.vehicle,
-                      )
-                    }
+                    onClick={() => runSearch(lastInput.current!)}
                     className="ml-2 font-semibold underline"
                   >
                     Erneut versuchen
@@ -127,7 +100,7 @@ export default function App() {
                 )}
               </div>
             )}
-            <DiagnoseInput onSubmit={runDiagnose} />
+            <SearchInput onSubmit={runSearch} />
             <HistoryList
               entries={history}
               onOpen={openHistory}
@@ -138,7 +111,18 @@ export default function App() {
 
         {screen === "loading" && <LoadingScreen />}
 
-        {screen === "result" && diagnosis && <ResultView diagnosis={diagnosis} />}
+        {screen === "results" && (
+          <div className="flex flex-col gap-4">
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              {results.length > 0
+                ? `${results.length} Treffer für „${query}"`
+                : `Keine Treffer für „${query}" im Handbuch.`}
+            </p>
+            {results.map((r) => (
+              <PageResultCard key={r.page} result={r} />
+            ))}
+          </div>
+        )}
       </main>
     </div>
   );
