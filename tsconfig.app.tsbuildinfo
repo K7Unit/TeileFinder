@@ -1,1 +1,0 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/components/HistoryList.tsx","./src/components/PageResultCard.tsx","./src/components/SearchInput.tsx","./src/types/search.ts","./src/utils/api.ts","./src/utils/obd.ts","./src/utils/storage.ts"],"version":"5.9.3"}

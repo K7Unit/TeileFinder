@@ -10,3 +10,6 @@ dist-server
 # Local workshop manual — the user's private document, never committed
 server/data/
 *.pdf
+
+# TS build info
+*.tsbuildinfo
